@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="生成AIのプロンプト、参考画像、テキストメモを一元管理するアーカイブツール（デモ版）">
-  <title>プロンプト＆画像管理ツール（デモ版）</title>
+  <title>デモ版 | プロンプト＆画像管理ツール</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;700&family=Outfit:wght@300;700&display=swap" rel="stylesheet">
@@ -109,7 +109,7 @@
     }
 
     .brand-title {
-      font-size: 18px;
+      font-size: 15px;
       font-weight: 700;
       line-height: 1.3;
       letter-spacing: 0.02em;
@@ -330,10 +330,12 @@
     }
 
     .demo-banner {
-      font-size: 12px;
-      font-weight: 700;
+      font-size: 13px;
+      font-weight: 300;
+      line-height: 1.6;
       color: var(--text-sub);
-      margin-bottom: 28px;
+      margin-top: 12px;
+      margin-bottom: 40px;
     }
 
     .gallery-grid {
@@ -1004,7 +1006,7 @@
       }
 
       .brand-title {
-        font-size: 16px;
+        font-size: 14px;
       }
 
       .header-actions button {
@@ -1029,7 +1031,8 @@
       }
 
       .demo-banner {
-        margin-bottom: 16px;
+        margin-top: 8px;
+        margin-bottom: 24px;
       }
 
       .gallery-grid {
@@ -1079,7 +1082,7 @@
     <div class="header-top">
       <div class="brand-group">
         <button type="button" class="logo-btn" id="btnLogoHome" aria-label="一覧へ戻る">
-          <span class="brand-title">プロンプト＆画像管理ツール</span>
+          <span class="brand-title">デモ版：プロンプト＆画像管理ツール</span>
         </button>
       </div>
 
@@ -1125,7 +1128,7 @@
 <main>
   <!-- 一覧ページ -->
   <section id="viewGallery" class="page-view">
-    <p class="demo-banner">デモ版：登録・編集内容はご利用中のブラウザ内にのみ一時保存されます（他の閲覧者には共有されません）。</p>
+    <p class="demo-banner">本アプリは、プロンプト＆画像管理アプリ『ClipGrid』のデモ版です。<br>登録・編集内容はご利用中のブラウザ内にのみ一時保存されます（他の閲覧者には共有されず、別ブラウザ・別端末では引き継がれません）。<br>また、ブラウザのキャッシュや履歴・サイトデータの削除、シークレットモードの終了などを行うと保存内容は消去されます。</p>
     <div class="gallery-grid" id="galleryGrid"></div>
   </section>
 
@@ -1516,6 +1519,37 @@
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
     });
+  }
+
+  const LEGACY_IMAGE_PATH_MAP = {
+    './04_ぬり絵-simple-cute-cartoon-style.png': './04_simple-cute-cartoon-style.png',
+    './04_22861398_l.jpg': './04_original.jpg'
+  };
+
+  function replaceLegacyImagePath(src) {
+    return typeof src === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_IMAGE_PATH_MAP, src)
+      ? LEGACY_IMAGE_PATH_MAP[src]
+      : src;
+  }
+
+  // 既存利用者のデータを消さずに、廃止された旧サンプル画像パスのみ最新へ置換する
+  async function migrateLegacyImagePaths(items) {
+    let migrated = false;
+    for (const item of items) {
+      if (!item) continue;
+      const nextImage = replaceLegacyImagePath(item.image);
+      const nextImages = Array.isArray(item.images)
+        ? item.images.map(replaceLegacyImagePath)
+        : item.images;
+
+      const imageChanged = nextImage !== item.image;
+      const imagesChanged = Array.isArray(item.images) && nextImages.some((src, idx) => src !== item.images[idx]);
+      if (!imageChanged && !imagesChanged) continue;
+
+      await saveItemToDB({ ...item, image: nextImage, images: nextImages });
+      migrated = true;
+    }
+    return migrated;
   }
 
   async function seedDemoSamples() {
@@ -2463,6 +2497,8 @@
 
     if (!alreadySeeded) {
       await seedDemoSamples();
+      allItems = await getAllItemsFromDB();
+    } else if (await migrateLegacyImagePaths(allItems)) {
       allItems = await getAllItemsFromDB();
     }
 
